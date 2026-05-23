@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>SmartFarm — Intelligent Irrigation Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{
+  --bg:#060f08;--panel:rgba(10,28,14,0.92);
+  --border:rgba(46,180,80,0.15);--border2:rgba(46,180,80,0.28);
+  --green:#2ecc71;--gdim:#1a8040;--gbrt:#5aff90;
+  --text:#d8f4e0;--tdim:#7ab890;--tmuted:rgba(140,205,158,0.42);
+  --amber:#e8a020;--ambert:#f5c340;
+  --red:#e84040;--redt:#f08080;
+  --blue:#2e90d4;--bluet:#70c0f8;
+  --r:15px;--sh:0 8px 36px rgba(0,0,0,0.65);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);
+  font-size:14px;line-height:1.65;min-height:100vh;overflow-x:hidden;
+  background-image:radial-gradient(ellipse 70% 55% at 15% -5%,rgba(20,100,45,0.14) 0%,transparent 58%),
+    radial-gradient(ellipse 55% 70% at 88% 102%,rgba(8,40,16,0.75) 0%,transparent 55%);}
+.topbar{position:sticky;top:0;z-index:200;background:rgba(4,10,5,0.97);backdrop-filter:blur(28px);
+  border-bottom:1px solid var(--border);padding:0 38px;height:66px;
+  display:flex;align-items:center;justify-content:space-between;box-shadow:0 4px 24px rgba(0,0,0,0.4);}
+.brand{display:flex;align-items:center;gap:14px}
+.brand-icon{width:42px;height:42px;border-radius:12px;background:linear-gradient(140deg,#0c3818,#1a7a40);
+  border:1px solid rgba(46,204,113,0.32);display:flex;align-items:center;justify-content:center;
+  font-size:22px;box-shadow:0 0 20px rgba(46,204,113,0.22);}
+.brand-name{font-family:'Playfair Display',serif;font-size:23px;color:#edfff3;letter-spacing:-.4px;font-weight:700}
+.brand-name em{font-style:italic;color:var(--green);font-weight:400}
+.live-badge{display:flex;align-items:center;gap:8px;background:rgba(46,204,113,0.1);
+  border:1px solid rgba(46,204,113,0.22);border-radius:22px;padding:5px 15px;font-size:12px;color:var(--green);font-weight:500;}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 8px var(--green);animation:pulse 2.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(.65)}}
+.brand-meta{text-align:right;font-family:'DM Mono',monospace;font-size:11px;color:var(--tmuted);line-height:1.7}
+.page{max-width:1110px;margin:0 auto;padding:34px 22px 120px}
+.lbl{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2.8px;text-transform:uppercase;
+  color:var(--green);opacity:.55;margin-bottom:16px;display:flex;align-items:center;gap:10px;}
+.lbl::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
+.loading{min-height:68vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px}
+.ring{width:52px;height:52px;border:2.5px solid rgba(46,204,113,0.1);border-top-color:var(--green);
+  border-radius:50%;animation:spin .85s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading p{color:var(--tdim);font-size:13px}
+.err-box{background:rgba(232,64,64,0.09);border:1px solid rgba(232,64,64,0.28);border-radius:var(--r);
+  padding:30px;text-align:center;max-width:520px;margin:80px auto}
+.err-box h3{color:#f08080;margin-bottom:10px}.err-box p{color:rgba(240,160,160,0.8);font-size:13px;line-height:1.75}
+
+/* STAT CARDS */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:13px;margin-bottom:22px}
+.stat{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:20px 18px;
+  position:relative;overflow:hidden;transition:transform .2s,border-color .2s;}
+.stat::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;border-radius:var(--r) var(--r) 0 0}
+.stat.g::before{background:linear-gradient(90deg,var(--green),var(--gbrt))}
+.stat.a::before{background:linear-gradient(90deg,var(--amber),var(--ambert))}
+.stat.b::before{background:linear-gradient(90deg,var(--blue),var(--bluet))}
+.stat.r::before{background:linear-gradient(90deg,var(--green),var(--gbrt))}
+.stat:hover{transform:translateY(-4px);border-color:var(--border2);box-shadow:var(--sh)}
+.stat-icon{font-size:23px;margin-bottom:11px}
+.stat-val{font-family:'Playfair Display',serif;font-size:35px;line-height:1;color:#edfff3;font-weight:700}
+.stat-lbl{font-family:'DM Mono',monospace;font-size:10px;color:var(--green);margin-top:7px;
+  text-transform:uppercase;letter-spacing:1.1px;opacity:.75}
+.stat-note{font-size:11px;color:var(--tdim);margin-top:5px;line-height:1.4;opacity:.85}
+
+/* CARD */
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);
+  padding:24px 26px;margin-bottom:18px;transition:border-color .2s;}
+.card:hover{border-color:var(--border2)}
+.card-title{font-family:'Playfair Display',serif;font-size:20px;color:#edfff3;margin-bottom:4px;font-weight:700}
+.card-sub{font-size:12px;color:var(--tdim);margin-bottom:20px;line-height:1.5}
+
+/* GAUGE */
+.gauge-wrap{margin:8px 0 28px}
+.gauge-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;
+  font-family:'DM Mono',monospace;font-size:11px;color:var(--tmuted)}
+.gauge-reading{font-size:16px;font-weight:600;letter-spacing:-.3px}
+.gauge-track{position:relative;height:36px;border-radius:18px;overflow:visible;
+  background:linear-gradient(90deg,#7a0000 0%,#e84040 20%,#e84040 20%,#e8a020 35%,
+    #e8a020 42%,#2ecc71 52%,#2ecc71 72%,#2e8dd4 82%,#2e8dd4 100%);
+  box-shadow:inset 0 2px 10px rgba(0,0,0,0.5);}
+.gauge-track::before{content:'';position:absolute;inset:0;border-radius:18px;background:rgba(0,0,0,0.16);}
+.g-tick{position:absolute;top:0;bottom:0;width:2px;background:rgba(255,255,255,0.7);z-index:3;border-radius:2px}
+.g-tick-lbl{position:absolute;bottom:-22px;font-family:'DM Mono',monospace;font-size:10px;font-weight:600;
+  transform:translateX(-50%);white-space:nowrap;color:rgba(255,255,255,0.7);}
+.g-ptr{position:absolute;top:-8px;bottom:-8px;width:5px;border-radius:5px;background:#fff;z-index:10;
+  box-shadow:0 0 0 2.5px rgba(255,255,255,0.95),0 0 18px rgba(255,255,255,0.8);
+  transition:left .9s cubic-bezier(.34,1.2,.64,1);}
+.g-ptr-lbl{position:absolute;top:-38px;font-family:'DM Mono',monospace;font-size:12px;font-weight:700;
+  transform:translateX(-50%);white-space:nowrap;background:rgba(255,255,255,0.14);backdrop-filter:blur(6px);
+  border:1px solid rgba(255,255,255,0.35);border-radius:7px;padding:3px 9px;color:#fff;
+  transition:left .9s cubic-bezier(.34,1.2,.64,1);}
+.gauge-scale{display:flex;justify-content:space-between;font-family:'DM Mono',monospace;
+  font-size:10px;color:var(--tmuted);margin-top:28px;}
+.gauge-zones{display:flex;margin-top:5px}
+.gz{flex:1;text-align:center;font-family:'DM Mono',monospace;font-size:9px;
+  letter-spacing:.8px;text-transform:uppercase;font-weight:600;opacity:.65}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.pill{padding:5px 14px;border-radius:20px;font-size:12px;font-weight:500;border:1px solid transparent}
+.pg{background:rgba(46,204,113,.12);color:#88e8a8;border-color:rgba(46,204,113,.28)}
+.pa{background:rgba(232,160,32,.12);color:#f0c080;border-color:rgba(232,160,32,.28)}
+.pr{background:rgba(232,64,64,.12);color:#f09090;border-color:rgba(232,64,64,.28)}
+.pb{background:rgba(46,144,212,.12);color:#88c8f8;border-color:rgba(46,144,212,.28)}
+.pgr{background:rgba(255,255,255,.05);color:var(--tdim);border-color:rgba(255,255,255,.1)}
+
+/* CHARTS */
+.ch-grid{display:grid;grid-template-columns:3fr 2fr;gap:16px;margin-bottom:16px}
+.ch{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:20px 22px}
+.ch-title{font-family:'DM Mono',monospace;font-size:10px;color:var(--tdim);opacity:.65;
+  margin-bottom:16px;text-transform:uppercase;letter-spacing:1.5px}
+
+/* AI REPORT */
+.ai-card{background:linear-gradient(148deg,rgba(8,28,14,0.98),rgba(5,14,8,0.99));
+  border:1px solid var(--border2);border-radius:var(--r);padding:28px 30px 24px;margin-bottom:18px;
+  box-shadow:var(--sh),0 0 80px rgba(46,204,113,0.05);position:relative;overflow:hidden;}
+.ai-card::before{content:'';position:absolute;top:-70px;right:-70px;width:240px;height:240px;border-radius:50%;
+  background:radial-gradient(circle,rgba(46,204,113,0.08) 0%,transparent 68%);pointer-events:none;}
+.ai-hd{display:flex;align-items:flex-start;gap:18px;margin-bottom:22px}
+.ai-icon{width:54px;height:54px;flex-shrink:0;border-radius:15px;background:linear-gradient(135deg,#0c3818,#1a7a40);
+  border:1px solid rgba(46,204,113,0.32);display:flex;align-items:center;justify-content:center;font-size:27px;
+  box-shadow:0 4px 20px rgba(0,0,0,0.45),0 0 28px rgba(46,204,113,0.14);}
+.ai-title{font-family:'Playfair Display',serif;font-size:22px;color:#edfff3;margin-bottom:4px;font-weight:700}
+.ai-sub{font-size:12px;color:var(--tdim);opacity:.8}
+.ai-tag{display:inline-flex;align-items:center;gap:7px;margin-top:8px;
+  background:rgba(46,204,113,0.1);border:1px solid rgba(46,204,113,0.26);
+  border-radius:12px;padding:4px 12px;font-size:11px;color:var(--green);font-family:'DM Mono',monospace;}
+.ai-tag-dot{width:5px;height:5px;border-radius:50%;background:var(--green);animation:pulse 2s ease-in-out infinite}
+.report-body{font-size:13.5px;line-height:2;color:var(--text);white-space:pre-wrap;
+  background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.055);
+  border-radius:12px;padding:20px 24px;min-height:80px;}
+.ai-date{font-size:11px;color:var(--tmuted);margin-top:10px;text-align:right;font-family:'DM Mono',monospace}
+.insights{display:grid;grid-template-columns:repeat(auto-fit,minmax(192px,1fr));gap:11px;margin-top:18px}
+.insight{background:rgba(255,255,255,0.025);border:1px solid rgba(46,204,113,0.1);border-radius:12px;padding:14px 16px}
+.ins-icon{font-size:18px;margin-bottom:7px}
+.ins-title{font-size:10px;font-weight:600;color:var(--green);margin-bottom:4px;text-transform:uppercase;letter-spacing:.7px}
+.ins-text{font-size:12px;color:var(--tdim);line-height:1.55}
+
+/* ASK AI */
+.ask-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:24px 26px;margin-bottom:18px}
+.ask-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:10px}
+.model-pill{display:inline-flex;align-items:center;gap:7px;background:rgba(46,204,113,0.08);
+  border:1px solid rgba(46,204,113,0.2);border-radius:22px;padding:6px 14px;
+  font-family:'DM Mono',monospace;font-size:11px;color:var(--tdim);cursor:pointer;
+  transition:all .15s;position:relative;user-select:none;}
+.model-pill:hover{background:rgba(46,204,113,0.15);border-color:var(--border2);color:var(--text)}
+.msel-hidden{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.ai-indicator{display:flex;align-items:center;gap:7px;font-family:'DM Mono',monospace;font-size:11px;color:var(--tdim)}
+.ai-dot{width:7px;height:7px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 8px var(--green);animation:pulse 2s ease-in-out infinite;flex-shrink:0}
+.ai-dot.off{background:var(--red);box-shadow:0 0 8px var(--red);animation:none}
+.ai-dot.busy{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.clr-btn{padding:7px 14px;border-radius:9px;background:rgba(255,255,255,0.04);
+  border:1px solid rgba(255,255,255,0.1);color:var(--tdim);font-size:12px;cursor:pointer;
+  font-family:'DM Sans',sans-serif;transition:all .15s}
+.clr-btn:hover{background:rgba(255,255,255,0.09);color:var(--text)}
+.upload-zone{border:2px dashed rgba(46,204,113,0.2);border-radius:12px;padding:16px 18px;margin-bottom:14px;
+  text-align:center;color:var(--tdim);font-size:13px;cursor:pointer;transition:all .2s;}
+.upload-zone:hover,.upload-zone.over{border-color:rgba(46,204,113,0.45);background:rgba(46,204,113,0.04)}
+.upload-zone input{display:none}
+.upst{font-size:11px;color:var(--green);margin-top:6px;font-family:'DM Mono',monospace;min-height:14px}
+.up-prev{margin-top:9px;padding:9px 13px;background:rgba(46,204,113,0.05);border:1px solid rgba(46,204,113,0.14);
+  border-radius:9px;font-size:11px;color:var(--tdim);max-height:110px;overflow-y:auto;
+  font-family:'DM Mono',monospace;line-height:1.5;white-space:pre-wrap;display:none;}
+.chat-box{max-height:330px;overflow-y:auto;margin-bottom:14px;display:none;flex-direction:column;gap:9px}
+.chat-box.on{display:flex}
+.cm-user{align-self:flex-end;background:rgba(46,144,212,0.13);border:1px solid rgba(46,144,212,0.24);
+  color:#88c8f8;border-radius:11px;padding:10px 14px;font-size:13px;line-height:1.65;max-width:86%}
+.cm-ai{align-self:flex-start;background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.17);
+  color:var(--text);border-radius:11px;padding:10px 14px;font-size:13px;line-height:1.8;max-width:90%;white-space:pre-wrap}
+.cm-sys{text-align:center;font-size:11px;color:var(--tmuted);padding:5px;font-family:'DM Mono',monospace}
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.ex-btn{padding:6px 14px;border-radius:20px;border:1px solid rgba(46,204,113,0.18);
+  background:rgba(46,204,113,0.07);color:var(--tdim);font-size:12px;cursor:pointer;
+  transition:all .15s;font-family:'DM Sans',sans-serif;}
+.ex-btn:hover{background:rgba(46,204,113,0.18);border-color:rgba(46,204,113,0.4);color:var(--text);transform:translateY(-1px)}
+.ask-row{display:flex;gap:10px}
+.ask-in{flex:1;padding:13px 18px;border:1px solid rgba(46,204,113,0.22);border-radius:12px;
+  font-size:14px;color:var(--text);background:rgba(255,255,255,0.04);
+  font-family:'DM Sans',sans-serif;outline:none;transition:border .15s;}
+.ask-in:focus{border-color:rgba(46,204,113,0.48);box-shadow:0 0 0 3px rgba(46,204,113,0.1)}
+.ask-in::placeholder{color:rgba(120,180,135,0.28)}
+.ask-btn{padding:13px 28px;border-radius:12px;background:linear-gradient(138deg,#0d4020,#1a7a40);
+  color:#edfff3;border:1px solid rgba(46,204,113,0.32);font-size:14px;font-weight:600;cursor:pointer;
+  transition:all .18s;font-family:'DM Sans',sans-serif;white-space:nowrap;box-shadow:0 4px 18px rgba(0,0,0,0.4);}
+.ask-btn:hover{background:linear-gradient(138deg,#1a7a40,#2ecc71);transform:translateY(-1px)}
+.ask-btn:disabled{opacity:.38;cursor:not-allowed;transform:none}
+
+/* TABLE */
+.tbl-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:22px;overflow-x:auto}
+.tbl-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px}
+.tbl-hd h3{font-family:'Playfair Display',serif;font-size:18px;color:#edfff3;font-weight:700}
+.tbl-sub{font-family:'DM Mono',monospace;font-size:11px;color:var(--tmuted)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead tr{background:rgba(46,204,113,0.07);border-bottom:1px solid rgba(46,204,113,0.14)}
+th{text-align:left;padding:10px 14px;font-family:'DM Mono',monospace;font-size:10px;
+  color:var(--green);opacity:.75;text-transform:uppercase;letter-spacing:1px;font-weight:500}
+td{padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.035);color:var(--tdim)}
+tbody tr:hover td{background:rgba(46,204,113,0.04);opacity:1}
+tbody tr:last-child td{border-bottom:none}
+.badge{display:inline-block;padding:3px 10px;border-radius:5px;font-size:10px;font-weight:600;
+  font-family:'DM Mono',monospace;letter-spacing:.4px}
+.bi{background:rgba(46,204,113,.14);color:#80e8a0;border:1px solid rgba(46,204,113,.2)}
+.br{background:rgba(46,144,212,.14);color:#80c8f8;border:1px solid rgba(46,144,212,.2)}
+.bs{background:rgba(255,255,255,.05);color:var(--tdim);border:1px solid rgba(255,255,255,.1)}
+.bd{background:rgba(232,64,64,.14);color:#f09090;border:1px solid rgba(232,64,64,.2)}
+.refresh{display:flex;justify-content:center;align-items:center;gap:14px;padding:18px 0}
+.refresh span{font-family:'DM Mono',monospace;font-size:11px;color:var(--tmuted)}
+.rfbtn{background:rgba(46,204,113,0.08);border:1px solid rgba(46,204,113,0.18);border-radius:9px;
+  padding:7px 18px;font-size:12px;color:var(--tdim);cursor:pointer;transition:all .15s;font-family:'DM Sans',sans-serif}
+.rfbtn:hover{background:rgba(46,204,113,0.18);color:var(--text)}
+.foot{text-align:center;padding:28px 20px;color:var(--tmuted);font-size:11px;line-height:2;
+  border-top:1px solid rgba(46,204,113,0.08);margin-top:20px;font-family:'DM Mono',monospace}
+.hidden{display:none!important}
+.fade{animation:fd .4s ease}
+@keyframes fd{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(max-width:700px){.ch-grid{grid-template-columns:1fr}.topbar{padding:0 16px}
+  .page{padding:20px 14px 80px}.ask-row{flex-direction:column}
+  .ai-card,.card,.ask-card{padding:18px}.brand-name{font-size:19px}.stat-val{font-size:29px}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-icon">🌿</div>
+    <div class="brand-name">Smart<em>Farm</em></div>
+  </div>
+  <div class="live-badge"><div class="dot"></div>Live</div>
+  <div class="brand-meta"><br></div>
+</div>
+
+<div class="page">
+  <div class="loading" id="loading"><div class="ring"></div><p>Connecting to your farm…</p></div>
+  <div class="err-box hidden" id="err-box"><h3>Could not load farm data</h3><p id="err-detail">—</p></div>
+
+  <div id="dash" class="hidden">
+    <!-- ── STATS ── -->
+    <div class="lbl">Farm Overview</div>
+    <div class="stats">
+      <div class="stat g">
+        <div class="stat-icon">💧</div>
+        <div class="stat-val" id="st-m">—</div>
+        <div class="stat-lbl">Latest Moisture</div>
+        <div class="stat-note" id="st-c">Most recent sensor reading</div>
+      </div>
+      <div class="stat a">
+        <div class="stat-icon">🔄</div>
+        <div class="stat-val" id="st-cy">—</div>
+        <div class="stat-lbl">Total Irrigations</div>
+        <div class="stat-note" id="st-w">Cumulative since system start</div>
+      </div>
+      <div class="stat b">
+        <div class="stat-icon">📡</div>
+        <div class="stat-val" id="st-r">—</div>
+        <div class="stat-lbl">Total Readings</div>
+        <div class="stat-note">All sensor data points ever logged</div>
+      </div>
+      <div class="stat r">
+        <div class="stat-icon">🌱</div>
+        <div class="stat-val" id="st-h">—</div>
+        <div class="stat-lbl">Health Score</div>
+        <div class="stat-note" id="st-avg">Based on all valid readings</div>
+      </div>
+    </div>
+
+    <!-- ── GAUGE ── -->
+    <div class="lbl">Live Sensor Reading</div>
+    <div class="card">
+      <div class="card-title" id="g-zone-title">Soil Moisture Gauge</div>
+      <div class="card-sub" id="g-time">Waiting for data…</div>
+      <div class="gauge-wrap">
+        <div class="gauge-header">
+          <span>0% — Bone Dry</span>
+          <span class="gauge-reading" id="g-reading">—</span>
+          <span>100% — Saturated</span>
+        </div>
+        <div class="gauge-track" id="gauge-track">
+          <div class="g-ptr-lbl" id="g-ptr-lbl" style="left:0%">—</div>
+          <div class="g-ptr" id="g-ptr" style="left:0%"></div>
+        </div>
+        <div class="gauge-scale"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+        <div class="gauge-zones">
+          <div class="gz" style="color:#f08080;flex:2">⛔ Critical</div>
+          <div class="gz" style="color:#f5c340;flex:1.5">🟡 Dry</div>
+          <div class="gz" style="color:#5aff90;flex:3">✅ Healthy</div>
+          <div class="gz" style="color:#70c0f8;flex:2">🔵 Overwater</div>
+        </div>
+      </div>
+      <div class="pills" id="pill-row"></div>
+    </div>
+
+    <!-- ── CHARTS ── -->
+    <div class="lbl">Analytics</div>
+    <div class="ch-grid">
+      <div class="ch"><div class="ch-title">Moisture Over Time</div><div style="position:relative;height:210px"><canvas id="ch-m"></canvas></div></div>
+      <div class="ch"><div class="ch-title">Healthy · Dry · Overwater</div><div style="position:relative;height:210px"><canvas id="ch-p"></canvas></div></div>
+    </div>
+    <div class="ch" style="margin-bottom:18px">
+      <div class="ch-title">Cumulative Water Used (Litres)</div>
+      <div style="position:relative;height:120px"><canvas id="ch-w"></canvas></div>
+    </div>
+
+    <!-- ── REPORT ── -->
+    <div class="lbl">AI Farm Intelligence</div>
+    <div class="ai-card">
+      <div class="ai-hd">
+        <div class="ai-icon">🌱</div>
+        <div>
+          <div class="ai-title">AI Farm Advisory Report</div>
+          <div class="ai-sub">Live analysis of your sensor data and irrigation patterns</div>
+          <div class="ai-tag"><div class="ai-tag-dot"></div>SmartFarm Intelligence · Always available</div>
+        </div>
+      </div>
+      <div class="report-body" id="report">Generating your farm report…</div>
+      <div class="ai-date" id="report-date"></div>
+      <div class="insights" id="insights"></div>
+    </div>
+
+    <!-- ── ASK AI ── -->
+    <div class="lbl">Ask Your Farm AI</div>
+    <div class="ask-card">
+      <div class="ask-top">
+        <div>
+          <div class="card-title">Farm AI Assistant</div>
+          <div class="card-sub" style="margin-bottom:0">Ask anything about your farm or upload a document to analyse</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div class="model-pill" title="Select AI model">
+            <span id="ai-model-name">llama3.2</span>&nbsp;▾
+            <select class="msel-hidden" id="model-sel" onchange="document.getElementById('ai-model-name').textContent=this.value">
+              <option value="llama3.2">llama3.2</option>
+              <option value="llama3.1">llama3.1</option>
+              <option value="phi4-mini">phi4-mini</option>
+              <option value="mistral">mistral</option>
+              <option value="gemma3">gemma3</option>
+            </select>
+          </div>
+          <div class="ai-indicator"><div class="ai-dot" id="ai-dot"></div><span id="ai-status">connecting…</span></div>
+          <button class="clr-btn" onclick="clearChat()">🗑 Clear</button>
+        </div>
+      </div>
+      <div class="upload-zone" id="upzone" onclick="document.getElementById('fup').click()"
+           ondragover="event.preventDefault();this.classList.add('over')"
+           ondragleave="this.classList.remove('over')"
+           ondrop="event.preventDefault();this.classList.remove('over');handleDrop(event)">
+        <input type="file" id="fup" accept=".csv,.txt,.pdf,.doc,.docx,.xls,.xlsx,.json,.md" onchange="handleFile(this.files[0])"/>
+        📂 Upload any file — CSV, PDF, Word, Excel, text
+        <br><small style="opacity:.5">AI will read the full document and answer your questions about it</small>
+        <div class="upst" id="upst"></div>
+      </div>
+      <div class="up-prev" id="up-prev"></div>
+      <div class="examples">
+        <button class="ex-btn" onclick="quickAsk('What is my current soil moisture and is it healthy?')">Current moisture</button>
+        <button class="ex-btn" onclick="quickAsk('How much water have I used and how many irrigation cycles?')">Water usage</button>
+        <button class="ex-btn" onclick="quickAsk('Is my pump working correctly based on the data?')">Pump status</button>
+        <button class="ex-btn" onclick="quickAsk('What should I do on my farm today?')">Today\'s plan</button>
+        <button class="ex-btn" onclick="quickAsk('Analyse my irrigation efficiency from all the data')">Efficiency</button>
+        <button class="ex-btn" onclick="quickAsk('Give me a full detailed summary of the uploaded document')">Summarise document</button>
+        <button class="ex-btn" onclick="quickAsk('What are the key facts and numbers in the uploaded file?')">Key facts in file</button>
+      </div>
+      <div class="chat-box" id="chat-box"></div>
+      <div class="ask-row">
+        <input class="ask-in" id="ask-in" type="text"
+          placeholder="Ask anything about your farm or the uploaded document…"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();doAsk();}"/>
+        <button class="ask-btn" id="ask-btn" onclick="doAsk()">Ask AI ↗</button>
+      </div>
+    </div>
+
+    <!-- ── TABLE — no Time column ── -->
+    <div class="lbl">Sensor Log</div>
+    <div class="tbl-card">
+      <div class="tbl-hd"><h3>Recent Readings</h3><span class="tbl-sub" id="tbl-sub">—</span></div>
+      <table>
+        <thead><tr>
+          <th>Date</th><th>Moisture</th><th>State</th>
+          <th>Pump</th><th>Water&nbsp;(L)</th><th>Condition</th><th>Sensor</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="refresh"><span id="last-updated">—</span><button class="rfbtn" onclick="loadData()">↻ Refresh</button></div>
+  </div>
+</div>
+
+<div class="foot">
+  SmartFarm: Automated Irrigation System &nbsp;·&nbsp; <br>
+  Jackline Akoth Oselu 
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════
+var SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwvP8d0TzulX0b5JvK37RP-JbEKokTMv3Eg0aJnAXoM35FdskQIXcrZNn8Pd54-9vIhkg/exec";
+var LOCAL_URL  = "http://localhost:11434";
+var OLLAMA_URL = LOCAL_URL;
+
+(function(){
+  try{
+    var p=new URLSearchParams(window.location.search);
+    var nu=p.get("ngrok");
+    if(nu&&nu.startsWith("https://")){localStorage.setItem("sf_ngrok",nu);}
+    var saved=localStorage.getItem("sf_ngrok");
+    if(saved&&saved.startsWith("https://"))OLLAMA_URL=saved;
+  }catch(e){}
+})();
+
+if(typeof pdfjsLib!=="undefined")
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+var cM=null,cP=null,cW=null;
+var farmData=null,farmContext="",uploadedText="",uploadedName="";
+var chatMessages=[];
+
+Chart.defaults.font.family="'DM Sans',sans-serif";
+Chart.defaults.font.size=11;
+Chart.defaults.color="rgba(130,200,150,0.55)";
+
+function g(id){return document.getElementById(id);}
+function txt(id,v){var el=g(id);if(el)el.textContent=v;}
+function show(id){var el=g(id);if(el)el.classList.remove("hidden");}
+function hide(id){var el=g(id);if(el)el.classList.add("hidden");}
+function dv(v){try{return decodeURIComponent((v+"").replace(/\+/g," "));}catch(e){return v+"";}}
+
+// ═══════════════════════════════════════
+//  DATE PARSER
+//  Google Sheets sends dates as full JS strings:
+//  "Fri Apr 10 2026 00:00:00 GMT+0000..."
+//  Time-only serials come as 1899 year strings:
+//  "Sat Dec 30 1899 14:23:00 GMT..."
+// ═══════════════════════════════════════
+function parseSheetDate(raw){
+  var s=(raw||"")+"";
+  var mo={Jan:"01",Feb:"02",Mar:"03",Apr:"04",May:"05",Jun:"06",
+          Jul:"07",Aug:"08",Sep:"09",Oct:"10",Nov:"11",Dec:"12"};
+
+  // Full JS Date: "Fri Apr 10 2026 14:23:45 GMT..."
+  var jsM=s.match(/\w{3}\s+(\w{3})\s+(\d{1,2})\s+(\d{4})\s+(\d{2}):(\d{2})/);
+  if(jsM){
+    var yr=parseInt(jsM[3]);
+    if(yr<=1900)return{date:"",time:""}; // 1899 time serial — skip entirely
+    return{date:jsM[2].padStart(2,"0")+"/"+(mo[jsM[1]]||"??"),time:jsM[4]+":"+jsM[5]};
+  }
+  // ISO with time
+  var isoT=s.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if(isoT)return{date:isoT[3]+"/"+isoT[2],time:isoT[4]+":"+isoT[5]};
+  // ISO date only
+  var isoD=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(isoD)return{date:isoD[3]+"/"+isoD[2],time:""};
+  // Sheets serial (5 digits)
+  if(/^\d{5}$/.test(s.trim())){
+    var d=new Date((parseInt(s)-25569)*86400000);
+    return{date:String(d.getUTCDate()).padStart(2,"0")+"/"+String(d.getUTCMonth()+1).padStart(2,"0"),time:""};
+  }
+  // Short "09/04"
+  if(/^\d{2}[\/\-]\d{2}$/.test(s.trim()))return{date:s.trim(),time:""};
+  return{date:"",time:""};
+}
+
+// ═══════════════════════════════════════
+//  STARTUP
+// ═══════════════════════════════════════
+window.addEventListener("load",function(){
+  loadData();
+  fetchFarmContext();
+  checkOllama();
+  setInterval(function(){loadData();fetchFarmContext();},300000);
+});
+
+function fetchFarmContext(){
+  fetch(SCRIPT_URL+"?action=farmcontext",{cache:"no-cache"})
+    .then(function(r){return r.text();})
+    .then(function(t){if(t&&t.length>20)farmContext=t;})
+    .catch(function(){});
+}
+
+// ═══════════════════════════════════════
+//  OLLAMA CHECK — plain fetch, no AbortController
+//  ngrok header ONLY when not localhost
+// ═══════════════════════════════════════
+function checkOllama(){
+  setDot("busy");txt("ai-status","connecting…");
+  var hdrs={};
+  if(OLLAMA_URL!==LOCAL_URL)hdrs["ngrok-skip-browser-warning"]="true";
+  fetch(OLLAMA_URL+"/api/tags",{method:"GET",headers:hdrs})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      var models=(d.models||[]).map(function(m){return m.name;});
+      if(models.length){
+        var sel=g("model-sel");sel.innerHTML="";
+        models.forEach(function(n){var o=document.createElement("option");o.value=n;o.textContent=n;sel.appendChild(o);});
+        g("ai-model-name").textContent=models[0];
+        setDot("on");txt("ai-status",models.length+" model"+(models.length!==1?"s":"")+" ready");
+      }else{setDot("busy");txt("ai-status","no models — run: ollama pull llama3.2");}
+    })
+    .catch(function(){
+      if(OLLAMA_URL!==LOCAL_URL){
+        // silently fall back to localhost
+        OLLAMA_URL=LOCAL_URL;
+        fetch(LOCAL_URL+"/api/tags")
+          .then(function(r){return r.json();})
+          .then(function(d){
+            var models=(d.models||[]).map(function(m){return m.name;});
+            if(models.length){
+              var sel=g("model-sel");sel.innerHTML="";
+              models.forEach(function(n){var o=document.createElement("option");o.value=n;o.textContent=n;sel.appendChild(o);});
+              g("ai-model-name").textContent=models[0];
+              setDot("on");txt("ai-status",models.length+" model(s) ready");
+            }else{setDot("off");txt("ai-status","AI offline — run: ollama serve");}
+          })
+          .catch(function(){setDot("off");txt("ai-status","AI offline — run: ollama serve");});
+      }else{setDot("off");txt("ai-status","AI offline — run: ollama serve");}
+    });
+}
+function setDot(s){var d=g("ai-dot");d.className="ai-dot";if(s==="off")d.classList.add("off");else if(s==="busy")d.classList.add("busy");}
+
+// ═══════════════════════════════════════
+//  LOAD DATA
+// ═══════════════════════════════════════
+function loadData(){
+  show("loading");hide("dash");hide("err-box");
+  fetch(SCRIPT_URL+"?action=dashboard",{cache:"no-cache"})
+    .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
+    .then(function(d){if(d.error)throw new Error(d.error);farmData=d;hide("loading");show("dash");g("dash").classList.add("fade");render(d);})
+    .catch(function(err){hide("loading");show("err-box");txt("err-detail",err.message);});
+}
+
+// ═══════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════
+function render(d){
+  var cur=d.current||{},st=d.stats||{},ch=d.charts||{};
+  var m=typeof cur.moisture==="number"?cur.moisture:parseFloat(cur.moisture)||0;
+  var dry=st.dryThreshold||40,wet=st.wetThreshold||65,over=st.overThreshold||90;
+  var cond=dv(cur.condition||"—"),rec=dv(cur.recommend||"—");
+  var trend=dv(cur.trend||"Stable"),state=dv(cur.state||"—");
+  var sH=dv(cur.sensorHealth||"OK");
+  var totalRows=st.totalRows||0;
+  var water=parseFloat(cur.waterTotal)||0;
+  var cycles=parseInt(cur.cycles)||0;
+  var avgM=parseFloat(st.avgMoisture)||0;
+
+  // ── STAT CARDS ──
+  // Moisture: latest sensor reading (exactly what gauge shows)
+  txt("st-m",m+"%");
+  txt("st-c",m===0?"Check sensor — reading 0%":cond);
+
+  // Irrigations: total cycles ever + total water
+  txt("st-cy",cycles);
+  txt("st-w",water.toFixed(2)+"L total water delivered");
+
+  // Readings: raw count
+  txt("st-r",totalRows.toLocaleString());
+
+  // Health: based on all readings
+  txt("st-h",(st.healthScore||"—")+"%");
+  txt("st-avg","Overall avg: "+avgM+"%  ·  All-time");
+
+  // ── GAUGE ──
+  var pct=Math.min(Math.max(m,0),100);
+  var ptr=g("g-ptr"),ptrLbl=g("g-ptr-lbl");
+  ptr.style.left=pct+"%";ptrLbl.style.left=pct+"%";txt("g-ptr-lbl",m+"%");
+  g("gauge-track").querySelectorAll(".g-tick").forEach(function(el){el.remove();});
+  function mkTick(p,color,label){
+    var t=document.createElement("div");t.className="g-tick";t.style.left=p+"%";
+    t.style.background=color;t.style.boxShadow="0 0 5px "+color;
+    var l=document.createElement("span");l.className="g-tick-lbl";l.textContent=label;l.style.color=color;
+    t.appendChild(l);g("gauge-track").appendChild(t);
+  }
+  mkTick(dry,"#e8a020","Dry "+dry+"%");
+  mkTick(wet,"#2e8dd4","Wet "+wet+"%");
+  var lc=m===0?"rgba(255,255,255,0.4)":m<20?"#e84040":m<dry?"#e8a020":m>=over?"#3090e0":"#2ecc71";
+  ptr.style.background=lc;ptr.style.boxShadow="0 0 0 2.5px "+lc+",0 0 18px "+lc+"88";
+  ptrLbl.style.background=lc+"22";ptrLbl.style.borderColor=lc+"66";ptrLbl.style.color=lc;
+  var zoneTitle=m===0?"⚠ Sensor Reading 0% — Check Wiring":m<20?"⛔ Critical Dry — Irrigate Immediately":
+    m<dry?"🟡 Dry Zone — Below Threshold":m>=over?"🔵 Overwater — Monitor Drainage":"✅ Healthy Zone";
+  txt("g-zone-title",zoneTitle);
+  txt("g-reading",m+"% moisture");g("g-reading").style.color=lc;
+
+  // Clean last-updated (strip raw GMT string)
+  var rawLast=d.lastUpdated||"";
+  var pd=parseSheetDate(rawLast);
+  var cleanLast=pd.date?(pd.date+(pd.time?" at "+pd.time:"")):
+    rawLast.replace(/\s*GMT.*/i,"").trim().slice(0,24)||"—";
+  txt("g-time","Last reading: "+cleanLast+" · Sensor: "+sH);
+
+  g("pill-row").innerHTML=[
+    {t:"🌱 "+(st.crop||"Kale"),c:"pg"},
+    {t:state,c:state==="IRRIGATING"?"pb":state==="SLEEPING"?"pgr":state==="NO_SENSOR"?"pr":"pg"},
+    {t:"Trend: "+trend,c:trend==="Drying"?"pa":trend==="Wetting"?"pb":"pg"},
+    {t:rec,c:rec.indexOf("urgent")>-1?"pr":rec.indexOf("soon")>-1?"pa":"pg"},
+  ].map(function(p){return'<span class="pill '+p.c+'">'+p.t+'</span>';}).join("");
+
+  drawCharts(ch,dry,wet,over);
+  buildReport(d,m,dry,wet,over,water,cycles,avgM);
+  drawTable(ch,st,dry,wet,over);
+  txt("last-updated","Updated: "+cleanLast);
+}
+
+// ═══════════════════════════════════════
+//  REPORT — uses SAME moisture value as gauge
+//  so overview and report always match
+// ═══════════════════════════════════════
+function buildReport(d,m,dry,wet,over,water,cycles,avgM){
+  var cur=d.current||{},st=d.stats||{},ch=d.charts||{};
+  var ai=(d.latestAI||"").trim();
+  if(ai&&ai.length>80&&!/gemini|anthropic|ai error/i.test(ai)){
+    g("report").textContent=ai;txt("report-date","From Google Sheets · "+(d.latestAIDate||""));
+    buildInsights(cur,st,ch);return;
+  }
+  var minM=st.minMoisture||0,maxM=st.maxMoisture||0,total=st.totalRows||0;
+  var runtime=cur.runtime||0,health=st.healthScore||0;
+  var dryN=st.dryReadings||0,okN=st.okReadings||0;
+  var sH=dv(cur.sensorHealth||"OK"),crop=st.crop||"Kale";
+  var mArr=ch.moisture||[];
+  // Only count non-zero readings as "valid" for average
+  var validM=mArr.filter(function(v){return v>0&&v<=100;});
+  var vAvg=validM.length?Math.round(validM.reduce(function(a,b){return a+b;},0)/validM.length):avgM;
+  var zeroPct=mArr.length?Math.round(mArr.filter(function(v){return v===0;}).length/mArr.length*100):0;
+  // NOTE: m here is EXACTLY the same value shown in Farm Overview stat card
+  var L=[];
+  L.push("FARM STATUS");
+  // Important: m is the same value as the Farm Overview card above
+  if(m===0||sH!=="OK")
+    L.push("Latest reading: "+m+"% (same as gauge above) — "+zeroPct+"% of all "+total+" readings are 0%, indicating a loose A0 wire. From "+validM.length+" valid (non-zero) readings: avg "+vAvg+"%, range "+minM+"–"+maxM+"%. Fix: push A0 wire firmly into NodeMCU pin.");
+  else if(m<20)
+    L.push("Latest reading: "+m+"% (same as gauge above) — critically low for "+crop+". After "+cycles+" irrigation cycle"+(cycles!==1?"s":"")+" ("+water.toFixed(2)+"L total), moisture is not recovering. Check water reservoir and pump outlet position.");
+  else if(m<dry)
+    L.push("Latest reading: "+m+"% (same as gauge above) — below the "+dry+"% dry threshold for "+crop+". Auto-irrigation scheduled. All-time average from "+validM.length+" valid readings: "+vAvg+"% (range "+minM+"–"+maxM+"%). Trend: "+dv(cur.trend||"Stable")+".");
+  else if(m>=over)
+    L.push("Latest reading: "+m+"% (same as gauge above) — above "+over+"% overwater threshold. No irrigation needed. All-time average: "+vAvg+"%. Monitor drainage.");
+  else
+    L.push("Latest reading: "+m+"% (same as gauge above) — healthy range ("+dry+"–"+wet+"%) for "+crop+". System working correctly. All-time avg from "+validM.length+" valid readings: "+vAvg+"% (range "+minM+"–"+maxM+"%). Trend: "+dv(cur.trend||"Stable")+".");
+  L.push("");L.push("WHAT YOU ARE DOING RIGHT");
+  if(cycles>0)L.push("✓ "+cycles+" auto-irrigation cycle"+(cycles!==1?"s":"")+" delivering "+water.toFixed(2)+"L total — pump working.");
+  if(okN>0)L.push("✓ "+okN+" readings in healthy range — system correctly detecting good moisture.");
+  if(runtime>0)L.push("✓ Pump runtime: "+runtime+"s total — motor functional.");
+  if(total>0)L.push("✓ "+total+" readings logged — data pipeline reliable.");
+  L.push("");L.push("WHAT NEEDS ATTENTION");
+  var probs=[];
+  if(zeroPct>25)probs.push("⚠ "+zeroPct+"% zero readings — A0 wire losing contact. Try a different jumper wire.");
+  if(dryN>okN&&sH==="OK"&&zeroPct<25)probs.push("⚠ "+dryN+" readings below "+dry+"% — soil too often dry. Check pump outlet position at roots.");
+  if(cycles>8&&vAvg<dry&&zeroPct<25)probs.push("⚠ "+cycles+" cycles but all-time avg still "+vAvg+"% — check reservoir level.");
+  if(!probs.length)probs.push("• No critical issues. System running normally.");
+  probs.slice(0,3).forEach(function(x){L.push(x);});
+  L.push("");L.push("ACTION PLAN");
+  if(m===0||zeroPct>25){L.push("1. TODAY — Fix A0 wire: pull out and push firmly into NodeMCU A0 pin.");L.push("2. TODAY — Verify: dry soil = 10–40%, wet soil = 70–95% in Serial Monitor.");L.push("3. WATCH — Confirm 3 auto-irrigation cycles raise moisture after fix.");}
+  else if(m<dry){L.push("1. TODAY — Confirm reservoir is full and pump outlet is at root level.");L.push("2. THIS WEEK — If below "+dry+"% after irrigation, increase burst duration to 8s.");L.push("3. WATCH — Moisture should rise ≥5% per burst.");}
+  else{L.push("1. TODAY — No urgent action needed. Moisture at "+m+"% ("+dv(cur.condition||"healthy")+").");L.push("2. THIS WEEK — Monitor totals: "+water.toFixed(2)+"L in "+cycles+" cycle"+(cycles!==1?"s":"")+". Target ~0.5L/day for "+crop+".");L.push("3. WATCH — Any reading below "+(dry-15)+"% — check auto-irrigation fires within 1 cycle.");}
+  L.push("");L.push("CROP HEALTH SCORES  (based on all-time avg "+vAvg+"%)");
+  var bs=Math.min(10,Math.max(1,Math.round(health/10)));
+  L.push("Kale:   "+bs+"/10 — "+(bs>=7?"adequate (ideal "+dry+"–"+wet+"%).":"needs more consistent moisture."));
+  L.push("Beans:  "+Math.max(1,bs-1)+"/10 — "+(bs>=6?"within beans ideal range (40–65%).":"below beans target."));
+  L.push("Maize:  "+Math.max(1,bs-1)+"/10 — "+(bs>=6?"acceptable.":"moisture too variable."));
+  L.push("");L.push("ALL-TIME DATA SUMMARY");
+  L.push("Valid readings: "+validM.length+" of "+total+" | All-time avg: "+vAvg+"% | Min: "+minM+"% | Max: "+maxM+"%");
+  L.push("Total water: "+water.toFixed(2)+"L | Irrigation cycles: "+cycles+" | Pump runtime: "+runtime+"s");
+  g("report").textContent=L.join("\n");
+  txt("report-date","Generated: "+new Date().toLocaleString());
+  buildInsights(cur,st,ch);
+}
+function buildInsights(cur,st,ch){
+  var mArr=ch.moisture||[];
+  var validM=mArr.filter(function(v){return v>0&&v<=100;});
+  var vAvg=validM.length?Math.round(validM.reduce(function(a,b){return a+b;},0)/validM.length):0;
+  var zeroPct=mArr.length?Math.round(mArr.filter(function(v){return v===0;}).length/mArr.length*100):0;
+  var water=parseFloat(cur.waterTotal)||0,cycles=parseInt(cur.cycles)||0;
+  g("insights").innerHTML=
+    ins("💧","Water Efficiency",(cycles>0?(water/cycles).toFixed(3):"—")+"L/burst · "+water.toFixed(2)+"L total all-time")+
+    ins("📊","Reading Quality",(100-zeroPct)+"% valid readings · "+zeroPct+"% zeros · "+(zeroPct>20?"⚠ Check A0 wire":"✓ Good contact"))+
+    ins("⏱","System Activity",(cur.runtime||0)+"s pump runtime · "+(st.totalRows||0)+" total readings")+
+    ins("🌿","Moisture Stats",validM.length?"All-time avg "+vAvg+"% · Min "+(st.minMoisture||0)+"% · Max "+(st.maxMoisture||0)+"%":"No valid readings yet");
+}
+function ins(i,t,v){return'<div class="insight"><div class="ins-icon">'+i+'</div><div class="ins-title">'+t+'</div><div class="ins-text">'+v+'</div></div>';}
+
+// ═══════════════════════════════════════
+//  CHARTS
+// ═══════════════════════════════════════
+function drawCharts(ch,dry,wet,over){
+  var labels=ch.labels||[],moist=ch.moisture||[],water=ch.water||[],pie=ch.pie||[0,0,0];
+  var sOKArr=ch.sensorOK||[],fl=[],fm=[];
+  labels.forEach(function(l,i){
+    var v=parseFloat(moist[i]);
+    var valid=(sOKArr.length===0)||(sOKArr[i]!==false);
+    if(valid&&v>0&&v<=100){
+      var pd=parseSheetDate(l+"");
+      fl.push(pd.date||("R"+(i+1)));
+      fm.push(v);
+    }
+  });
+  var ptC=fm.map(function(v){return v<dry?"rgba(232,64,64,0.9)":v>=over?"rgba(46,144,212,0.9)":"rgba(46,204,113,0.9)";});
+  var gc="rgba(46,204,113,0.04)",tc="rgba(130,200,150,0.5)";
+  if(cM)cM.destroy();
+  cM=new Chart(g("ch-m"),{type:"line",data:{labels:fl,datasets:[{data:fm,borderColor:"#2ecc71",
+    backgroundColor:"rgba(12,70,30,0.32)",pointBackgroundColor:ptC,pointBorderColor:"transparent",
+    pointRadius:4,tension:.4,fill:true,borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:function(c){return c.parsed.y+"% moisture";},
+        afterLabel:function(c){var v=c.parsed.y;return v<dry?"⛔ Dry":v>=over?"🔵 Overwater":"✅ Healthy";}}}},
+      scales:{x:{ticks:{color:tc,maxTicksLimit:8,maxRotation:0},grid:{color:gc},border:{color:"transparent"}},
+        y:{min:0,max:100,ticks:{color:tc,callback:function(v){return v+"%";}},grid:{color:gc},border:{color:"transparent"}}}}});
+  if(cP)cP.destroy();
+  cP=new Chart(g("ch-p"),{type:"doughnut",data:{labels:["Healthy","Too Dry","Overwater"],
+    datasets:[{data:pie,backgroundColor:["rgba(46,204,113,.85)","rgba(232,64,64,.85)","rgba(46,144,212,.85)"],
+      borderColor:"rgba(6,14,8,0.9)",borderWidth:3}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:"62%",
+      plugins:{legend:{labels:{color:"rgba(180,230,190,0.75)",font:{size:11},boxWidth:11,padding:12}}}}});
+  var wR=[],wL=[];
+  water.forEach(function(v,i){
+    var w=parseFloat(v);
+    if(w>0){wR.push(w);var pd=parseSheetDate(labels[i]||"");wL.push(pd.date||("R"+(i+1)));}
+  });
+  if(cW)cW.destroy();
+  cW=new Chart(g("ch-w"),{type:"line",data:{labels:wL,datasets:[{data:wR,borderColor:"rgba(46,144,212,.88)",
+    backgroundColor:"rgba(46,144,212,.1)",tension:.4,fill:true,pointRadius:3,borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:tc,maxTicksLimit:8,maxRotation:0},grid:{color:gc},border:{color:"transparent"}},
+        y:{ticks:{color:tc,callback:function(v){return v+"L";}},grid:{color:gc},border:{color:"transparent"}}}}});
+}
+
+// ═══════════════════════════════════════
+//  TABLE — no Time column, all data filled
+// ═══════════════════════════════════════
+function drawTable(ch,stats,dry,wet,over){
+  var n=25;
+  var labels  =(ch.labels    ||[]).slice(-n).reverse();
+  var moist   =(ch.moisture  ||[]).slice(-n).reverse();
+  var states  =(ch.states    ||[]).slice(-n).reverse();
+  var conds   =(ch.conditions||[]).slice(-n).reverse();
+  var water   =(ch.water     ||[]).slice(-n).reverse();
+  var sOKArr  =(ch.sensorOK  ||[]).slice(-n).reverse();
+  var pumps   =(ch.pumps     ||[]).slice(-n).reverse();
+  var datesArr=(ch.dates     ||[]).slice(-n).reverse();
+  var tbody=g("tbody");tbody.innerHTML="";var shown=0;
+
+  labels.forEach(function(lbl,i){
+    // Moisture — show all values including 0 (0% is real data)
+    var m=parseFloat(moist[i]);
+    if(isNaN(m))m=-1;
+    var s=dv(states[i]||"");
+    var cond=dv(conds[i]||"");
+    // Water — parse properly, 0 means no water used this reading
+    var w=parseFloat(water[i]);
+    if(isNaN(w))w=0;
+    var pump=pumps.length?dv(pumps[i]||""):(s==="IRRIGATING"?"ON":"OFF");
+    var valid=sOKArr.length?(sOKArr[i]!==false&&sOKArr[i]!=="false"):true;
+
+    // Date — use dates array first, else parse label
+    var dateStr="";
+    if(datesArr.length&&datesArr[i]){
+      var dp=parseSheetDate(datesArr[i]+"");
+      dateStr=dp.date||"";
+    }
+    if(!dateStr&&lbl){
+      var lp=parseSheetDate(lbl+"");
+      dateStr=lp.date||"";
+    }
+    if(!dateStr)dateStr="—";
+
+    // Skip rows with no useful data at all
+    if(dateStr==="—"&&m<0&&!s)return;
+
+    // Condition: derive if missing
+    if(!cond||cond==="Unknown"||cond==="-"){
+      if(m<0)cond="No reading";
+      else if(m===0)cond="Check sensor";
+      else if(m<dry)cond="Needs watering";
+      else if(m>=over)cond="Overwater risk";
+      else cond="Healthy";
+    }
+
+    // Water display — show actual value or "None" (not dash)
+    var wTxt=w>0?w.toFixed(2)+"L":"None";
+
+    // Moisture display — always show, 0% is valid data
+    var mTxt,mc;
+    if(m>=0){
+      mTxt=m+"%";
+      mc=m===0?"color:#f09090":m<20?"color:#f06060;font-weight:700":
+         m<dry?"color:var(--ambert);font-weight:600":
+         m>=over?"color:var(--bluet);font-weight:600":"color:var(--gbrt);font-weight:600";
+    }else{mTxt="—";mc="color:rgba(255,255,255,0.2)";}
+
+    var pCol=pump==="ON"?"color:var(--bluet);font-weight:600":"color:var(--tdim)";
+    var sc=valid?"color:var(--green)":"color:var(--red)";
+    var bc=s==="IRRIGATING"?"br":s==="SLEEPING"?"bs":s==="IDLE"?"bi":s==="NO_SENSOR"?"bd":"bs";
+
+    var tr=document.createElement("tr");
+    tr.innerHTML=
+      '<td style="color:rgba(150,210,168,0.8);font-family:\'DM Mono\',monospace;font-size:11px">'+dateStr+'</td>'+
+      '<td style="'+mc+'">'+mTxt+'</td>'+
+      '<td>'+(s?'<span class="badge '+bc+'">'+s+'</span>':"")+  '</td>'+
+      '<td style="font-size:12px;'+pCol+'">'+pump+'</td>'+
+      '<td style="font-family:\'DM Mono\',monospace;font-size:11px;color:var(--bluet)">'+wTxt+'</td>'+
+      '<td style="font-size:11px;color:rgba(150,210,168,0.65)">'+cond+'</td>'+
+      '<td style="font-size:11px;'+sc+'">'+(valid?"OK":"Fault")+'</td>';
+    tbody.appendChild(tr);shown++;
+  });
+  txt("tbl-sub",(stats.totalRows||0)+" total readings · "+shown+" shown");
+}
+
+// ═══════════════════════════════════════
+//  FILE UPLOAD
+// ═══════════════════════════════════════
+function handleDrop(e){var f=e.dataTransfer.files[0];if(f)handleFile(f);}
+function handleFile(file){
+  if(!file)return;uploadedName=file.name;
+  var ext=file.name.split(".").pop().toLowerCase();
+  txt("upst","⏳ Reading "+file.name+"…");g("up-prev").style.display="none";
+  chatMessages=[];renderChat();
+  if(ext==="pdf")readPDF(file);
+  else if(ext==="docx"||ext==="doc")readDOCX(file);
+  else if(ext==="xlsx"||ext==="xls")readExcel(file);
+  else readText(file);
+}
+function readText(file){
+  var r=new FileReader();r.onload=function(e){uploadedText=e.target.result||"";
+    doneUpload(file.name,uploadedText.split("\n").length+" lines",uploadedText.slice(0,400));};r.readAsText(file);
+}
+function readPDF(file){
+  if(typeof pdfjsLib==="undefined"){txt("upst","⚠ PDF.js not loaded");return;}
+  var r=new FileReader();r.onload=function(e){
+    pdfjsLib.getDocument({data:new Uint8Array(e.target.result)}).promise.then(function(pdf){
+      var pages=pdf.numPages,texts=[],done=0;
+      for(var p=1;p<=pages;p++){pdf.getPage(p).then(function(page){page.getTextContent().then(function(ct){
+        texts.push(ct.items.map(function(it){return it.str;}).join(" "));done++;
+        if(done===pages){uploadedText=texts.join("\n").slice(0,15000);doneUpload(file.name,pages+" pages",uploadedText.slice(0,400));}
+      });});}
+    }).catch(function(err){txt("upst","⚠ PDF error: "+err.message);});
+  };r.readAsArrayBuffer(file);
+}
+function readDOCX(file){
+  if(typeof JSZip==="undefined"){txt("upst","⚠ JSZip not loaded");return;}
+  var r=new FileReader();r.onload=function(e){
+    JSZip.loadAsync(e.target.result).then(function(zip){
+      var xf=zip.file("word/document.xml");if(!xf){txt("upst","⚠ Cannot read Word file");return;}
+      xf.async("string").then(function(xml){
+        var text=xml.replace(/<w:p[ >][^>]*>/g,"\n").replace(/<w:br[^>]*>/g," ").replace(/<[^>]+>/g,"")
+          .replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&apos;/g,"'").replace(/&quot;/g,'"')
+          .replace(/\s{2,}/g," ").replace(/\n{3,}/g,"\n\n").trim();
+        uploadedText=text;doneUpload(file.name,Math.round(text.length/1000)+"k chars",text.slice(0,400));
+      });
+    }).catch(function(){readText(file);});
+  };r.readAsArrayBuffer(file);
+}
+function readExcel(file){
+  if(typeof XLSX==="undefined"){txt("upst","⚠ SheetJS not loaded");return;}
+  var r=new FileReader();r.onload=function(e){
+    try{var wb=XLSX.read(new Uint8Array(e.target.result),{type:"array"});
+      var all=[];wb.SheetNames.forEach(function(n){all.push("=== Sheet: "+n+" ===");all.push(XLSX.utils.sheet_to_csv(wb.Sheets[n]));});
+      uploadedText=all.join("\n");doneUpload(file.name,wb.SheetNames.length+" sheet(s)",uploadedText.slice(0,400));
+    }catch(err){txt("upst","⚠ Excel error: "+err.message);}
+  };r.readAsArrayBuffer(file);
+}
+function doneUpload(name,summary,preview){
+  txt("upst","✅ Loaded: "+name+" ("+summary+") — ask the AI anything about it");
+  g("upst").style.color="var(--green)";
+  g("up-prev").textContent=preview?(preview+"…"):"(empty)";g("up-prev").style.display="block";
+  addSys("📎 Document loaded: "+name+"\nAsk any question about it below.");
+}
+
+// ═══════════════════════════════════════
+//  CHAT
+// ═══════════════════════════════════════
+function addSys(t){chatMessages.push({role:"sys",text:t});renderChat();}
+function clearChat(){chatMessages=[];uploadedText="";uploadedName="";txt("upst","");g("up-prev").style.display="none";g("fup").value="";renderChat();}
+function renderChat(){
+  var box=g("chat-box");
+  var vis=chatMessages.filter(function(m){return m.role==="user"||m.role==="assistant"||m.role==="sys";});
+  if(vis.length){
+    box.className="chat-box on";box.innerHTML="";
+    vis.slice(-24).forEach(function(m){
+      var div=document.createElement("div");
+      if(m.role==="sys"){div.className="cm-sys";div.textContent=m.text;}
+      else if(m.role==="user"){div.className="cm-user";div.textContent=m.text;}
+      else{div.className="cm-ai";div.textContent=m.text;}
+      box.appendChild(div);
+    });
+    box.scrollTop=box.scrollHeight;
+  }else{box.className="chat-box";box.innerHTML="";}
+}
+
+// ═══════════════════════════════════════
+//  BUILD PROMPT — SHORT for speed
+//  Keep context small: num_ctx 2048 not 8192
+// ═══════════════════════════════════════
+function buildPrompt(question){
+  var cur=(farmData&&farmData.current)||{},st=(farmData&&farmData.stats)||{};
+  var prompt="You are SmartFarm AI for an automated irrigation system at , Ghana (2026).\n\n";
+
+  // Core farm data — concise
+  if(farmContext&&farmContext.length>20){
+    prompt+="FARM DATA:\n"+farmContext.slice(0,2000)+"\n\n";
+  }else{
+    prompt+="FARM DATA:\n";
+    prompt+="Latest moisture: "+cur.moisture+"% | State: "+dv(cur.state||"—")+" | Condition: "+dv(cur.condition||"—")+"\n";
+    prompt+="All-time avg: "+st.avgMoisture+"% | Min: "+st.minMoisture+"% | Max: "+st.maxMoisture+"%\n";
+    prompt+="Water total: "+(parseFloat(cur.waterTotal)||0).toFixed(2)+"L | Cycles: "+(cur.cycles||0)+" | Pump runtime: "+(cur.runtime||0)+"s\n";
+    prompt+="Total readings: "+(st.totalRows||0)+" | Health score: "+(st.healthScore||0)+"%\n\n";
+  }
+
+  // Uploaded file — trimmed
+  if(uploadedText&&uploadedText.length>20){
+    prompt+="UPLOADED FILE ("+uploadedName+"):\n"+uploadedText.slice(0,4000)+"\n";
+    if(uploadedText.length>4000)prompt+="[first 4000 chars shown]\n";
+    prompt+="\nWhen asked about 'the file' or 'document', answer from the UPLOADED FILE above.\n\n";
+  }
+
+  // Last 3 exchanges only (for speed)
+  var hist=chatMessages.filter(function(m){return m.role==="user"||m.role==="assistant";})
+    .slice(-6).map(function(m){return(m.role==="user"?"User":"AI")+": "+m.text.slice(0,200);}).join("\n");
+  if(hist)prompt+="RECENT:\n"+hist+"\n\n";
+
+  prompt+="Answer in under 180 words. Be specific with numbers. Plain language.\n\nUser: "+question+"\nAI:";
+  return prompt;
+}
+
+// ═══════════════════════════════════════
+//  ASK AI — /api/generate streaming
+//  SPEED: num_ctx 2048 (not 8192), num_predict 280
+//  ngrok header only when not localhost
+// ═══════════════════════════════════════
+function quickAsk(q){g("ask-in").value=q;doAsk();}
+
+function doAsk(){
+  var q=g("ask-in").value.trim();if(!q)return;
+  var btn=g("ask-btn");
+  btn.disabled=true;btn.textContent="Thinking…";
+  g("ask-in").value="";
+  setDot("busy");txt("ai-status","thinking…");
+  chatMessages.push({role:"user",text:q});
+  chatMessages.push({role:"assistant",text:"▊"});
+  renderChat();
+
+  var model=g("model-sel").value||"llama3.2";
+  var prompt=buildPrompt(q);
+  var hdrs={"Content-Type":"application/json"};
+  if(OLLAMA_URL!==LOCAL_URL)hdrs["ngrok-skip-browser-warning"]="true";
+
+  fetch(OLLAMA_URL+"/api/generate",{
+    method:"POST",headers:hdrs,
+    body:JSON.stringify({
+      model:model,prompt:prompt,stream:true,
+      options:{
+        temperature:0.15,
+        num_predict:280,   // shorter = faster
+        num_ctx:2048,      // smaller context = much faster on CPU
+        top_k:15,
+        top_p:0.8,
+        repeat_penalty:1.1
+      }
+    })
+  })
+  .then(function(r){
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    var reader=r.body.getReader(),dec=new TextDecoder(),full="";
+    chatMessages[chatMessages.length-1]={role:"assistant",text:""};
+    function pump(){
+      reader.read().then(function(res){
+        if(res.done){
+          chatMessages[chatMessages.length-1]={role:"assistant",text:full.trim()||"(no response)"};
+          renderChat();btn.disabled=false;btn.textContent="Ask AI ↗";
+          var turns=chatMessages.filter(function(m){return m.role==="user";}).length;
+          setDot("on");txt("ai-status",turns+" message"+(turns!==1?"s":"")+" in session");
+          return;
+        }
+        dec.decode(res.value,{stream:true}).split("\n").forEach(function(line){
+          if(!line.trim())return;
+          try{var obj=JSON.parse(line);if(obj.response){
+            full+=obj.response;chatMessages[chatMessages.length-1]={role:"assistant",text:full};
+            var box=g("chat-box"),ais=box.querySelectorAll(".cm-ai");
+            if(ais.length)ais[ais.length-1].textContent=full;box.scrollTop=box.scrollHeight;
+          }}catch(e){}
+        });
+        pump();
+      }).catch(function(err){
+        chatMessages[chatMessages.length-1]={role:"assistant",text:"⚠ Error: "+err.message};
+        renderChat();btn.disabled=false;btn.textContent="Ask AI ↗";setDot("on");
+      });
+    }
+    pump();
+  })
+  .catch(function(){
+    // Non-streaming fallback
+    var hdrs2={"Content-Type":"application/json"};
+    if(OLLAMA_URL!==LOCAL_URL)hdrs2["ngrok-skip-browser-warning"]="true";
+    fetch(OLLAMA_URL+"/api/generate",{method:"POST",headers:hdrs2,
+      body:JSON.stringify({model:model,prompt:prompt,stream:false,
+        options:{temperature:0.15,num_predict:280,num_ctx:2048}})
+    })
+    .then(function(r){return r.json();})
+    .then(function(data){
+      chatMessages[chatMessages.length-1]={role:"assistant",text:data.response||"No response."};
+      renderChat();setDot("on");
+    })
+    .catch(function(){
+      chatMessages[chatMessages.length-1]={role:"assistant",text:"⚠ Cannot reach Ollama.\n\nRun in terminal:\nollama serve\n\nThen try again."};
+      renderChat();setDot("off");txt("ai-status","offline — run: ollama serve");
+    })
+    .finally(function(){btn.disabled=false;btn.textContent="Ask AI ↗";});
+  });
+}
+</script>
+</body>
+</html>
